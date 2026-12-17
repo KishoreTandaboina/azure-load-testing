@@ -1,0 +1,9 @@
+{
+  "env": {
+    "threads": "2",
+    "durationSeconds": "60"
+  },
+  "overrideParameters": {
+    "engineInstances": 1
+  }
+}

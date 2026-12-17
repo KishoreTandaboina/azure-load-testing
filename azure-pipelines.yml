@@ -1,19 +1,65 @@
-# Starter pipeline
-# Start with a minimal pipeline that you can customize to build and deploy your code.
-# Add steps that build, run tests, deploy, and more:
-# https://aka.ms/yaml
+# Runs the load tests under tests/ in Azure Load Testing and publishes an HTML report.
+# Start it manually (Run pipeline) and pick the tests + environment, or enable a schedule below.
+name: load-test-$(Date:yyyyMMdd)$(Rev:.r)
 
-trigger:
-- master
+trigger: none
+pr: none
+
+# schedules:
+#   - cron: '0 2 * * 1-5'
+#     displayName: Weekday nightly
+#     branches:
+#       include: [master]
+#     always: true
+
+parameters:
+  - name: tests
+    displayName: Tests to run (folder names under tests/)
+    type: object
+    default:
+      - sample-website
+  - name: environment
+    displayName: Target environment (tests/<test>/environments/<name>.json)
+    type: string
+    default: dev
+    values:
+      - dev
+      - staging
+  # Client specific: set these once per client project.
+  - name: serviceConnection
+    displayName: Azure service connection (needs Load Test Contributor on the resource)
+    type: string
+    default: REPLACE-WITH-SERVICE-CONNECTION
+  - name: loadTestResource
+    displayName: Azure Load Testing resource name
+    type: string
+    default: REPLACE-WITH-LOAD-TESTING-RESOURCE
+  - name: resourceGroup
+    displayName: Resource group of the Azure Load Testing resource
+    type: string
+    default: REPLACE-WITH-RESOURCE-GROUP
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: ubuntu-latest
 
-steps:
-- script: echo Hello, world!
-  displayName: 'Run a one-line script'
+stages:
+  - stage: Validate
+    displayName: Validate test assets
+    jobs:
+      - job: validate
+        steps:
+          - script: python3 scripts/validate_tests.py
+            displayName: Check JMX, config.yaml and environments
 
-- script: |
-    echo Add other tasks to build, test, and deploy your project.
-    echo See https://aka.ms/yaml
-  displayName: 'Run a multi-line script'
+  - stage: LoadTest
+    displayName: Load test (${{ parameters.environment }})
+    dependsOn: Validate
+    jobs:
+      - ${{ each test in parameters.tests }}:
+          - template: pipelines/templates/load-test-job.yml
+            parameters:
+              test: ${{ test }}
+              environment: ${{ parameters.environment }}
+              serviceConnection: ${{ parameters.serviceConnection }}
+              loadTestResource: ${{ parameters.loadTestResource }}
+              resourceGroup: ${{ parameters.resourceGroup }}

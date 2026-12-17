@@ -1,0 +1,10 @@
+{
+  "env": {
+    "threads": "20",
+    "rampUpSeconds": "60",
+    "durationSeconds": "600"
+  },
+  "overrideParameters": {
+    "engineInstances": 2
+  }
+}

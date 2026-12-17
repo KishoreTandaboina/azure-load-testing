@@ -1,0 +1,4 @@
+results/
+local.settings.json
+jmeter.log
+__pycache__/

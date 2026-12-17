@@ -1,0 +1,11 @@
+{
+  "jmeterHome": "D:\\WORK\\JMeter563",
+  "test": "sample-website",
+  "environment": "dev",
+  "parameters": {
+    "threads": 1,
+    "rampUpSeconds": 2,
+    "durationSeconds": 20,
+    "thinkTimeMs": 500
+  }
+}

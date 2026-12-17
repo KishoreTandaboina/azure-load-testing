@@ -1,0 +1,64 @@
+parameters:
+  - name: test
+    type: string
+  - name: environment
+    type: string
+  - name: serviceConnection
+    type: string
+  - name: loadTestResource
+    type: string
+  - name: resourceGroup
+    type: string
+
+jobs:
+  - job: load_test_${{ replace(parameters.test, '-', '_') }}
+    displayName: Load test - ${{ parameters.test }} (${{ parameters.environment }})
+    timeoutInMinutes: 120
+    variables:
+      testDir: tests/${{ parameters.test }}
+      altOutput: $(System.DefaultWorkingDirectory)/loadTest
+      reportDir: $(Build.ArtifactStagingDirectory)/${{ parameters.test }}-${{ parameters.environment }}
+    steps:
+      - checkout: self
+        fetchDepth: 1
+
+      - script: python3 scripts/resolve_environment.py --test-dir "$(testDir)" --environment "${{ parameters.environment }}"
+        displayName: Resolve ${{ parameters.environment }} settings
+
+      - task: AzureLoadTest@1
+        displayName: Run in Azure Load Testing
+        inputs:
+          azureSubscription: ${{ parameters.serviceConnection }}
+          loadTestConfigFile: $(testDir)/config.yaml
+          loadTestResource: ${{ parameters.loadTestResource }}
+          resourceGroup: ${{ parameters.resourceGroup }}
+          loadTestRunName: $(Build.BuildNumber)-${{ parameters.test }}-${{ parameters.environment }}
+          loadTestRunDescription: $(Build.Repository.Name) @ $(Build.SourceBranchName) ($(Build.SourceVersion))
+          env: $(ALT_ENV)
+          overrideParameters: $(ALT_OVERRIDES)
+
+      # Runs even when the test fails its criteria, so the report is always available.
+      - bash: |
+          set -euo pipefail
+          mkdir -p "$(reportDir)/raw" "$(reportDir)/azure-dashboard"
+          if [ -f "$(altOutput)/results.zip" ]; then
+            unzip -oq "$(altOutput)/results.zip" -d "$(reportDir)/raw"
+            python3 scripts/generate_report.py --results-dir "$(reportDir)/raw" --output "$(reportDir)/report.html" \
+              --title "${{ parameters.test }} (${{ parameters.environment }})" \
+              --subtitle "Build $(Build.BuildNumber) | $(Build.SourceBranchName)"
+            echo "##vso[task.uploadsummary]$(reportDir)/summary.md"
+          else
+            echo "##vso[task.logissue type=warning]No results.zip found in $(altOutput); skipping report."
+          fi
+          if [ -f "$(altOutput)/report.zip" ]; then
+            unzip -oq "$(altOutput)/report.zip" -d "$(reportDir)/azure-dashboard"
+          fi
+        displayName: Build HTML report
+        condition: succeededOrFailed()
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish report
+        condition: succeededOrFailed()
+        inputs:
+          targetPath: $(reportDir)
+          artifact: report-${{ parameters.test }}-${{ parameters.environment }}

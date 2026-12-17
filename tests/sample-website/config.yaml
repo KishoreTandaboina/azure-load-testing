@@ -1,0 +1,38 @@
+version: v0.1
+testId: sample-website
+displayName: Sample Website
+description: Browse the user manual pages under steady load
+testType: JMX
+testPlan: sample-website.jmx
+engineInstances: 1
+
+# Defaults for a quick, low-impact run. environments/<name>.json overrides
+# these per environment, so the same JMX runs unchanged everywhere.
+# Each engine instance runs the full thread count (total users = threads x engineInstances).
+env:
+  - name: protocol
+    value: https
+  - name: domain
+    value: jmeter.apache.org
+  - name: port
+    value: '443'
+  - name: threads
+    value: '1'
+  - name: rampUpSeconds
+    value: '5'
+  - name: durationSeconds
+    value: '60'
+  - name: thinkTimeMs
+    value: '1000'
+
+# The pipeline fails when any criterion is met.
+failureCriteria:
+  clientMetrics:
+    - percentage(error) > 5
+    - avg(response_time_ms) > 1500
+    - p95(response_time_ms) > 3000
+    - UserManual: p95(response_time_ms) > 3000
+
+autoStop:
+  errorPercentage: 90
+  timeWindow: 60
